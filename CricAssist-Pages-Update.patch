@@ -1,0 +1,218 @@
+diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+new file mode 100644
+index 0000000..a4fda55
+--- /dev/null
++++ b/.github/workflows/pages.yml
+@@ -0,0 +1,41 @@
++name: Deploy CricAssist Demo
++on:
++  push:
++    branches: [main]
++  workflow_dispatch:
++permissions:
++  contents: read
++concurrency:
++  group: pages
++  cancel-in-progress: false
++jobs:
++  build:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v6
++      - uses: actions/setup-node@v4
++        with:
++          node-version: '22'
++      - name: Verify real backend and local frontend
++        run: npm run verify
++      - name: Build static demo
++        run: node scripts/build-pages.mjs
++      - name: Test static demo
++        run: node scripts/smoke-pages.mjs
++      - uses: actions/configure-pages@v5
++      - uses: actions/upload-pages-artifact@v4
++        with:
++          path: dist/pages
++  deploy:
++    needs: build
++    runs-on: ubuntu-latest
++    permissions:
++      pages: write
++      id-token: write
++    environment:
++      name: github-pages
++      url: ${{ steps.deployment.outputs.page_url }}
++    steps:
++      - name: Publish demo
++        id: deployment
++        uses: actions/deploy-pages@v4
+diff --git a/PAGES.md b/PAGES.md
+new file mode 100644
+index 0000000..9f5dc96
+--- /dev/null
++++ b/PAGES.md
+@@ -0,0 +1,26 @@
++# GitHub Pages demo
++
++1. In the repository, open **Settings → Pages → Build and deployment → Source → GitHub Actions**.
++2. Push changes to main. The Deploy CricAssist Demo workflow validates the existing backend, builds the static demo, tests it and releases it to Pages. It can also be run manually.
++3. For this repository the expected website is https://malharinfotech09-lang.github.io/CrickAssist-AI/ — wait for the deployment job to succeed first.
++
++The demo supports practice, mock tests, scoring, progress, rule search and actual TF-IDF retrieval in the browser. It does **not** run Node.js, send requests to a backend server, or generate LLM answers. The answer key is visible in the browser source; this is training, not an examination platform.
++
++For full Node.js REST APIs, RAG with Llama 3.2 and Ollama, clone the project and run:
++
++```powershell
++ollama pull llama3.2
++npm.cmd run verify:ollama
++npm.cmd run ollama
++```
++
++Open http://localhost:3000. No paid API key is needed for the local model.
++
++To build and test the static edition locally:
++
++```
++node scripts/build-pages.mjs
++node scripts/smoke-pages.mjs
++```
++
++The generated website is in dist/pages. The CI/CD workflow deploys this artifact, not the server code.
+diff --git a/scripts/build-pages.mjs b/scripts/build-pages.mjs
+new file mode 100644
+index 0000000..ea64662
+--- /dev/null
++++ b/scripts/build-pages.mjs
+@@ -0,0 +1,94 @@
++import fs from "node:fs";
++import path from "node:path";
++
++// GitHub Pages runs only static files. This edition reuses the same retrieval
++// and quiz code inside the visitor's browser, without a server or LLM.
++const out = "dist/pages";
++const read = file => fs.readFileSync(file, "utf8");
++const write = (file, body) => fs.writeFileSync(path.join(out, file), body);
++fs.mkdirSync(out, { recursive: true });
++const modules = ["src/rules.js", "src/retrieval.js", "src/quiz.js", "src/api.js"]
++  .map(file => read(file).replace(/^import .*?;\s*$/gm, "").replace(/^export /gm, ""))
++  .join("\n");
++
++write("browser-api.js", `// Browser-only adapter. No remote API calls or LLM generation.
++globalThis.pagesFetch = (() => {
++${modules}
++  return async (route, options) => {
++    const request = new Request(new URL(route, "https://local.invalid"), options);
++    const result = await api(request, {});
++    const data = await result.json();
++    return new Response(JSON.stringify({
++      ...data,
++      execution: "in-browser",
++      ...(route === "/api/ask" && result.ok ? {
++        note: "Retrieved in your browser from rule notes. No LLM is running in the GitHub Pages demo."
++      } : {})
++    }), { status: result.status, headers: { "Content-Type": "application/json" } });
++  };
++})();
++`);
++
++const replace = (str, replacements) => {
++  for (const [from, to] of replacements) str = str.split(from).join(to);
++  return str;
++};
++const repo = process.env.GITHUB_REPOSITORY || "malharinfotech09-lang/CrickAssist-AI";
++if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw Error("Invalid GITHUB_REPOSITORY");
++const url = "https://github.com/" + repo;
++let html = read("public/index.html");
++html = replace(html, [
++  ['href="/styles.css"', 'href="./styles.css"'],
++  ['<script src="/app.js" defer>', '<script src="./browser-api.js" defer></script><script src="./app.js" defer>'],
++  ['src="/quiz.js"', 'src="./quiz.js"'],
++  ['href="/project.zip" download="cricassist-ai.zip"', 'href="'+url+'" target="_blank" rel="noopener"'],
++  ['↓ Download source code', 'View source on GitHub'],
++  ['AI rule assistant', 'Rule assistant'],
++  ['AI Assist', 'Rules help'],
++  ['Checking API', 'Browser demo'],
++  ['Connecting to server', 'Loading rule index'],
++  ['One tap runs a real backend review.', 'One tap retrieves relevant cricket rules.'],
++  ['Cricket rules retrieved by the server.', 'Cricket rules retrieved in your browser.'],
++  ['See how the backend worked', 'See the retrieval trace'],
++  ['last server response', 'last local response'],
++  ['See the real connection between this website and its backend. Try a review to inspect the data used to make the decision.', 'This GitHub Pages demo runs retrieval and quiz grading in your browser. The downloadable local edition uses a Node.js REST backend and optional Ollama Llama 3.2.'],
++  ['Your question is sent to the server.', 'Your question is passed to the local rule engine.'],
++  ['The server searches its rule notes.', 'The browser searches the included rule notes.'],
++  ['A decision and source notes come back.', 'A rule-based decision and source notes appear.'],
++  ['API health', 'Browser engine status'],
++  ['The live demo uses retrieval-only mode unless a model endpoint is configured.', 'No LLM or server is running on GitHub Pages.'],
++  ['Quiz grading API', 'Quiz grading (browser)'],
++  ['MCQ answers are checked against an answer key on the server, not generated by an LLM.', 'MCQ answers are checked against the included answer key in your browser. This is a practice demo, not a secure exam.'],
++  ['Complete a quiz answer to inspect the real grading response here.', 'Complete a quiz answer to inspect the local grading response here.'],
++  ['Actual API request and response (JSON)', 'Local request and response (JSON)'],
++  ['The actual response appears here.', 'The local engine response appears here.'],
++  ['Download the source repository', 'Clone or download the source repository'],
++  ['The included GitHub Actions workflow runs automated tests and builds the Docker image.', 'The included GitHub Actions workflows run automated tests, build the Docker image and deploy this static demo.']
++]);
++html = html.replace('<div class="content">', '<div class="content"><div class="panel" style="padding:12px 16px;margin-bottom:16px"><strong>GitHub Pages demo</strong> · Interactive practice and rule retrieval run in your browser. For Llama 3.2 and the real REST backend, <a class="source-link" href="'+url+'" target="_blank" rel="noopener">run the local project</a>.</div>');
++write("index.html", html);
++write("styles.css", read("public/styles.css").replaceAll("url('/stadium.webp')", "url('./stadium.webp')"));
++fs.copyFileSync("public/stadium.webp", path.join(out, "stadium.webp"));
++write("app.js", replace(read("public/app.js"), [
++  ["fetch(", "pagesFetch("],
++  ["AI rule assistant", "Rule assistant"],
++  ["Backend online", "Browser engine ready"],
++  ["Rules only · LLM offline", "Local rules · no LLM"],
++  [" Rules only';", " Browser demo';"],
++  ["This hosted demo scores MCQs and retrieves rules without a model. Download the project and run npm run ollama to enable Llama 3.2 on your computer.", "This demo runs quiz grading and retrieval locally in your browser. Clone the repository and run npm run ollama for the real REST API and Llama 3.2."],
++  ["Backend unavailable", "Browser engine unavailable"],
++  ["API unavailable", "Engine unavailable"],
++  ["Reconnect to the backend and refresh.", "Refresh the page to reload the browser engine."],
++  ["The server is looking up the relevant cricket rules.", "Your browser is looking up the relevant cricket rules."],
++  ["Publish Docker image", "Package Docker image"],
++  ["Version ready for deploy", "Publish Pages demo"]
++]));
++write("quiz.js", replace(read("public/quiz.js"), [
++  ["fetch(", "pagesFetch("],
++  ["Could not reach the quiz server", "Could not run the local quiz engine"],
++  ["Checking with backend…", "Checking answer…"],
++  ["Ask AI for a deeper explanation", "Review supporting rules"],
++  ["Ask AI for more explanation", "Review supporting rules"]
++]));
++write(".nojekyll", "");
++console.log("Built GitHub Pages demo in " + out);
+diff --git a/scripts/smoke-pages.mjs b/scripts/smoke-pages.mjs
+new file mode 100644
+index 0000000..3c399e9
+--- /dev/null
++++ b/scripts/smoke-pages.mjs
+@@ -0,0 +1,33 @@
++import fs from "node:fs";
++import vm from "node:vm";
++import assert from "node:assert/strict";
++import {questionBank} from "../src/quiz.js";
++const html=fs.readFileSync("dist/pages/index.html","utf8"),app=fs.readFileSync("dist/pages/app.js","utf8"),quiz=fs.readFileSync("dist/pages/quiz.js","utf8");
++assert.match(html, /GitHub Pages demo/);
++assert.match(html, /src="\.\/browser-api\.js"/);
++assert.match(html, /href="\.\/styles\.css"/);
++assert.doesNotMatch(html, /(?:src|href)="\/(?!\/)/);
++assert.match(fs.readFileSync("dist/pages/styles.css","utf8"), /url\('\.\/stadium\.webp'\)/);
++const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length,"Duplicate HTML IDs");
++const nodes=new Map(),requests=[],storage=new Map();
++function el(id){if(!nodes.has(id))nodes.set(id,{id,value:"",hidden:false,disabled:false,innerHTML:"",textContent:"",className:"",dataset:{},classList:{toggle(){},add(){},remove(){}},addEventListener(){},setAttribute(){},focus(){},scrollIntoView(){}});return nodes.get(id)}
++const context=vm.createContext({document:{getElementById:el,querySelectorAll(){return[]},querySelector:()=>el("sidebar"),body:el("body"),addEventListener(){}},window:{scrollTo(){},confirm(){return true}},navigator:{clipboard:{writeText:async()=>{}}},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},setTimeout,clearTimeout,URLSearchParams,URL,Request,Response,performance,fetch:async()=>{throw Error("Static demo must not use network APIs")},console});
++vm.runInContext(fs.readFileSync("dist/pages/browser-api.js","utf8"),context);
++const originalFetch=context.pagesFetch;
++context.pagesFetch=async(p,opts)=>{requests.push([p,opts?.body]);return originalFetch(p,opts)};
++vm.runInContext(app,context);vm.runInContext(quiz,context);
++for(let i=0;i<40&&el("bank-count").textContent!==30;i++)await new Promise(r=>setTimeout(r,25));
++assert.equal(el("bank-count").textContent,30);assert.match(el("healthstatus").textContent,/Browser engine ready/);assert.match(el("topic-list").innerHTML,/Dismissals/);
++el("quiz-topic").value="All";el("quiz-level").value="All";el("quiz-count").value="5";
++await vm.runInContext("startQuiz()",context);assert.equal(vm.runInContext("session.questions.length",context),5);
++for(let i=0;i<5;i++){const id=vm.runInContext("session.questions[session.index].id",context);vm.runInContext("session.selected[session.questions[session.index].id]="+questionBank.find(q=>q.id===id).correct,context);await vm.runInContext("advanceQuiz()",context);assert.match(el("quiz-feedback").innerHTML,/Correct decision/);await vm.runInContext("advanceQuiz()",context)}
++assert.match(el("result-summary").innerHTML,/100%/);assert.equal(JSON.parse(storage.get("cricassist-training-v1")).length,1);
++vm.runInContext('setTrainingMode("mock")',context);await vm.runInContext("startQuiz()",context);
++const before=requests.filter(([p])=>p==="/api/quiz/grade").length;
++for(let i=0;i<5;i++){const id=vm.runInContext("session.questions[session.index].id",context);vm.runInContext("session.selected[session.questions[session.index].id]="+questionBank.find(q=>q.id===id).correct,context);await vm.runInContext("advanceQuiz()",context)}
++const calls=requests.filter(([p])=>p==="/api/quiz/grade");assert.equal(calls.length,before+1);assert.equal(JSON.parse(calls.at(-1)[1]).answers.length,5);assert.match(el("result-summary").innerHTML,/100%/);assert.equal(JSON.parse(storage.get("cricassist-training-v1")).length,2);
++el("question").value="A batter is caught on a free hit. Is the batter out?";
++vm.runInContext('setFormat("T20")',context);await vm.runInContext("ask()",context);assert.match(el("answer").innerHTML,/Not out/);assert.match(el("evidence").innerHTML,/Free hit/);
++assert.match(el("answer").innerHTML,/No LLM is running/);
++assert.equal(vm.runInContext("last.execution",context),"in-browser");
++console.log("PASS: Pages demo uses browser-only practice, mock exam, progress, rule retrieval and evidence; no network calls.");
