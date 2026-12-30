@@ -1,0 +1,13 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {api} from "../src/api.js";
+import {questionBank,gradeQuiz,publicQuestion} from "../src/quiz.js";
+import {rules} from "../src/rules.js";
+const req=(path,body)=>new Request("https://test.local"+path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});
+test("bank contains 30 unique, source-mapped four-option questions",()=>{assert.equal(questionBank.length,30);assert.equal(new Set(questionBank.map(q=>q.id)).size,30);for(const q of questionBank){assert.equal(q.choices.length,4);assert.equal(new Set(q.choices).size,4);assert.ok(q.correct>=0&&q.correct<4);assert.ok(rules.some(r=>r.id===q.rule));assert.ok(q.explanation)}});
+test("catalog contains all quiz topics and questions",async()=>{const d=await(await api(req("/api/quiz/catalog"))).json();assert.equal(d.total,30);assert.equal(d.topics.reduce((s,t)=>s+t.count,0),30)});
+test("quiz API filters questions and never exposes answer keys",async()=>{const r=await api(req("/api/quiz?category=Bowling&level=Beginner&count=5"));assert.equal(r.status,200);const d=await r.json();assert.ok(d.questions.length>0&&d.questions.length<=5);for(const q of d.questions){assert.equal(q.category,"Bowling");assert.equal(q.level,"Beginner");assert.equal(q.correct,undefined);assert.equal(q.explanation,undefined);assert.equal(q.source,undefined)}});
+test("quiz count and topic are validated",async()=>{assert.equal((await api(req("/api/quiz?count=50"))).status,400);assert.equal((await api(req("/api/quiz?category=Astrology"))).status,400)});
+test("grading API correctly returns result and source",async()=>{const r=await api(req("/api/quiz/grade",{answers:[{id:"U01",choice:1},{id:"U02",choice:0}]}));assert.equal(r.status,200);const d=await r.json();assert.equal(d.total,2);assert.equal(d.correct,1);assert.equal(d.results[0].isCorrect,true);assert.equal(d.results[0].source.id,"FH-21");assert.equal(d.results[1].correctIndex,2);assert.equal(d.results[1].isCorrect,false)});
+test("every authored correct answer is graded with an official reference",()=>{const g=gradeQuiz(questionBank.map(q=>({id:q.id,choice:q.correct})));assert.equal(g.correct,30);assert.ok(g.results.every(r=>r.source.url.startsWith("https://")&&r.explanation))});
+test("unknown questions, duplicate IDs, invalid choice and empty batch rejected",async()=>{for(const answers of [[{id:"missing",choice:0}],[{id:"U01",choice:1},{id:"U01",choice:0}],[{id:"U01",choice:4}],[]])assert.equal((await api(req("/api/quiz/grade",{answers}))).status,400)});
