@@ -87,69 +87,225 @@ html = replace(html, [
   ['The included GitHub Actions workflow runs automated tests and builds the Docker image.', 'The included GitHub Actions workflows run automated tests, build the Docker image and deploy this static demo.']
 ]);
 
-// Official developer notification
+// Official developer popup CSS
+html = html.replace('</head>', `
+<style>
+
+  #developer-popup {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: 480px;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 32px);
+    overflow: auto;
+    box-sizing: border-box;
+    padding: 30px;
+    background: linear-gradient(145deg, #1b3025, #101e17);
+    color: #ffffff;
+    border: 1px solid #527660;
+    border-radius: 22px;
+    box-shadow: 0 20px 80px rgba(0,0,0,0.5);
+    font-family: inherit;
+    animation: developerPopupEnter 0.3s ease-out;
+  }
+
+  #developer-popup::backdrop {
+    background: rgba(0,0,0,0.65);
+    backdrop-filter: blur(5px);
+  }
+
+  #developer-popup-close {
+    position: absolute;
+    top: 10px;
+    right: 15px;
+    background: transparent;
+    border: none;
+    color: #ffffff;
+    font-size: 28px;
+    cursor: pointer;
+    transition: color 0.2s;
+  }
+
+  #developer-popup-close:hover {
+    color: #86c99c;
+  }
+
+  #developer-popup-title {
+    font-size: 22px;
+    font-weight: 700;
+    color: #ffffff;
+    margin: 0 25px 18px 0;
+  }
+
+  .developer-popup-message {
+    color: #d6e4db;
+    font-size: 14px;
+    line-height: 1.8;
+    margin-bottom: 16px;
+  }
+
+  .developer-profile {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid #527660;
+    text-align: left;
+  }
+
+  .developer-signature {
+    color: #d6e4db;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .developer-name {
+    color: #86c99c;
+    font-size: 18px;
+    font-weight: 700;
+    margin: 5px 0;
+  }
+
+  .developer-role {
+    color: #bbcfc1;
+    font-size: 12px;
+    font-style: italic;
+  }
+
+  @keyframes developerPopupEnter {
+    from {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @media (max-width: 480px) {
+    #developer-popup {
+      padding: 24px;
+    }
+
+    #developer-popup-title {
+      font-size: 20px;
+    }
+
+    .developer-name {
+      font-size: 16px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #developer-popup {
+      animation: none;
+    }
+  }
+
+</style>
+</head>
+`);
+
+// Official developer welcome popup
 html = html.replace(
   '<div class="content">',
   `<div class="content">
 
-    <div class="panel" style="
-      padding:18px 20px;
-      margin-bottom:16px;
-      line-height:1.7;
-      border-left:4px solid #86c99c;
-    ">
+    <!-- GitHub Pages demo developer popup -->
 
-      <strong style="font-size:18px;">
-        ℹ️ A Note from the Developer
-      </strong>
+    <dialog
+      id="developer-popup"
+      aria-labelledby="developer-popup-title"
+    >
 
-      <p>
-        The GitHub Pages demo currently supports interactive
-        practice and cricket rule retrieval.
+      <button
+        id="developer-popup-close"
+        type="button"
+        aria-label="Close developer notification"
+      >
+        &times;
+      </button>
+
+      <h2 id="developer-popup-title">
+        A Note from the Developer
+      </h2>
+
+      <p class="developer-popup-message">
+        Currently, advanced AI features powered by Llama 3.2,
+        Ollama, and the REST API backend run locally on my
+        laptop and are not yet available in this online version.
       </p>
 
-      <p>
-        Advanced AI features powered by Llama 3.2, Ollama,
-        and the Node.js REST API backend currently run locally
-        on my laptop and are not yet available in this
-        online version.
-      </p>
-
-      <p>
+      <p class="developer-popup-message">
         Development is actively in progress, and I am working
-        to provide you with a fully integrated, seamless,
-        and enhanced CricAssist AI experience.
+        to bring you a fully integrated, seamless, and enhanced
+        CricAssist AI experience. Thank you for your patience
+        and support.
       </p>
 
-      <p>
-        Thank you for your patience, understanding,
-        and continued support.
-      </p>
+      <div class="developer-profile">
 
-      <p>
-        <strong>Yours faithfully,</strong><br>
+        <div class="developer-signature">
+          Yours faithfully,
+        </div>
 
-        <strong style="color:#86c99c;font-size:16px;">
+        <div class="developer-name">
           Malhar Suryawanshi
-        </strong><br>
+        </div>
 
-        <small>
+        <div class="developer-role">
           Developer &amp; Creator of CricAssist AI
-        </small>
-      </p>
+        </div>
 
-      <a class="source-link"
-         href="${url}"
-         target="_blank"
-         rel="noopener">
-        View source code and run the local project
-      </a>
+      </div>
 
-    </div>`
+    </dialog>
+
+    <script>
+      window.addEventListener("load", function () {
+
+        const popup = document.getElementById(
+          "developer-popup"
+        );
+
+        const closeButton = document.getElementById(
+          "developer-popup-close"
+        );
+
+        if (!popup || !closeButton) {
+          return;
+        }
+
+        popup.showModal();
+
+        // Automatically close after 2 seconds
+        const timer = setTimeout(function () {
+          if (popup.open) {
+            popup.close();
+          }
+        }, 2000);
+
+        // Close when clicking the cross
+        closeButton.addEventListener("click", function () {
+          popup.close();
+        });
+
+        // Clear timer when dismissed
+        popup.addEventListener("close", function () {
+          clearTimeout(timer);
+        });
+
+      }, { once: true });
+    </script>
+
+  `
 );
 
+// Write generated HTML
 write("index.html", html);
 
+// Write stylesheet
 write(
   "styles.css",
   read("public/styles.css").replaceAll(
@@ -158,11 +314,13 @@ write(
   )
 );
 
+// Copy stadium image
 fs.copyFileSync(
   "public/stadium.webp",
   path.join(out, "stadium.webp")
 );
 
+// Generate frontend application
 write("app.js", replace(read("public/app.js"), [
   ["fetch(", "pagesFetch("],
   ["AI rule assistant", "Rule assistant"],
@@ -178,6 +336,7 @@ write("app.js", replace(read("public/app.js"), [
   ["Version ready for deploy", "Publish Pages demo"]
 ]));
 
+// Generate quiz application
 write("quiz.js", replace(read("public/quiz.js"), [
   ["fetch(", "pagesFetch("],
   ["Could not reach the quiz server", "Could not run the local quiz engine"],
