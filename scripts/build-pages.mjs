@@ -1,14 +1,33 @@
 import fs from "node:fs";
 import path from "node:path";
 
-// GitHub Pages runs only static files. This edition reuses the same retrieval
-// and quiz code inside the visitor's browser, without a server or LLM.
+// GitHub Pages static website
 const out = "dist/pages";
 const read = file => fs.readFileSync(file, "utf8");
 const write = (file, body) => fs.writeFileSync(path.join(out, file), body);
 
 fs.mkdirSync(out, { recursive: true });
 
+// Detect developer photograph
+const photo = [
+  "malhar.webp",
+  "malhar.jpg",
+  "malhar.jpeg",
+  "malhar.png"
+].find(file => fs.existsSync(path.join("public", file)));
+
+if (!photo) {
+  throw new Error(
+    "Developer photograph not found. Save it in public as malhar.webp, malhar.jpg, malhar.jpeg or malhar.png."
+  );
+}
+
+fs.copyFileSync(
+  path.join("public", photo),
+  path.join(out, photo)
+);
+
+// Browser-only rule retrieval and quiz engine
 const modules = [
   "src/rules.js",
   "src/retrieval.js",
@@ -19,7 +38,6 @@ const modules = [
   .join("\n");
 
 write("browser-api.js", `
-// Browser-only adapter. No remote API calls or LLM generation.
 globalThis.pagesFetch = (() => {
 ${modules}
   return async (route, options) => {
@@ -87,44 +105,78 @@ html = replace(html, [
   ['The included GitHub Actions workflow runs automated tests and builds the Docker image.', 'The included GitHub Actions workflows run automated tests, build the Docker image and deploy this static demo.']
 ]);
 
-// Official developer popup CSS
+// Developer notification styling
 html = html.replace('</head>', `
 <style>
+
+  #developer-launcher {
+    position: fixed;
+    bottom: 22px;
+    right: 22px;
+    z-index: 9998;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 13px 20px;
+    background: linear-gradient(135deg, #244334, #182e23);
+    color: #b6eccb;
+    border: 1px solid #86c99c;
+    border-radius: 50px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+    transition: background 0.2s, box-shadow 0.2s;
+  }
+
+  #developer-launcher:hover {
+    background: #345b43;
+    box-shadow: 0 6px 28px rgba(134,201,156,0.25);
+  }
+
+  .developer-hammer {
+    font-size: 21px;
+  }
 
   #developer-popup {
     position: fixed;
     inset: 0;
     margin: auto;
-    width: 480px;
+    width: 640px;
     max-width: calc(100vw - 32px);
     max-height: calc(100vh - 32px);
     overflow: auto;
     box-sizing: border-box;
-    padding: 30px;
+    padding: 34px;
     background: linear-gradient(145deg, #1b3025, #101e17);
     color: #ffffff;
     border: 1px solid #527660;
     border-radius: 22px;
     box-shadow: 0 20px 80px rgba(0,0,0,0.5);
     font-family: inherit;
-    animation: developerPopupEnter 0.3s ease-out;
+    transform-origin: center center;
   }
 
   #developer-popup::backdrop {
     background: rgba(0,0,0,0.65);
     backdrop-filter: blur(5px);
+    transition: opacity 0.3s ease;
+  }
+
+  #developer-popup[data-state="closing"]::backdrop {
+    opacity: 0;
   }
 
   #developer-popup-close {
     position: absolute;
-    top: 10px;
-    right: 15px;
+    top: 12px;
+    right: 18px;
     background: transparent;
     border: none;
     color: #ffffff;
-    font-size: 28px;
+    font-size: 30px;
     cursor: pointer;
-    transition: color 0.2s;
   }
 
   #developer-popup-close:hover {
@@ -132,119 +184,219 @@ html = html.replace('</head>', `
   }
 
   #developer-popup-title {
-    font-size: 22px;
+    font-size: 26px;
     font-weight: 700;
     color: #ffffff;
-    margin: 0 25px 18px 0;
+    margin: 0 30px 22px 0;
   }
 
   .developer-popup-message {
     color: #d6e4db;
-    font-size: 14px;
+    font-size: 16px;
     line-height: 1.8;
-    margin-bottom: 16px;
+    margin-bottom: 18px;
   }
 
   .developer-profile {
+    display: flex;
+    align-items: center;
+    gap: 18px;
     margin-top: 24px;
-    padding-top: 20px;
+    padding-top: 22px;
     border-top: 1px solid #527660;
-    text-align: left;
+  }
+
+  .developer-profile img {
+    width: 85px;
+    height: 85px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: center 35%;
+    border: 3px solid #86c99c;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.3);
   }
 
   .developer-signature {
     color: #d6e4db;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
   }
 
   .developer-name {
     color: #86c99c;
-    font-size: 18px;
+    font-size: 21px;
     font-weight: 700;
     margin: 5px 0;
   }
 
   .developer-role {
     color: #bbcfc1;
-    font-size: 12px;
+    font-size: 13px;
     font-style: italic;
   }
 
-  @keyframes developerPopupEnter {
-    from {
-      opacity: 0;
-      transform: scale(0.94);
-    }
+  .developer-popup-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-top: 26px;
+  }
 
-    to {
-      opacity: 1;
-      transform: scale(1);
-    }
+  #developer-countdown {
+    font-size: 14px;
+    color: #bbcfc1;
+  }
+
+  #developer-close-button {
+    background: #86c99c;
+    color: #102018;
+    border: none;
+    border-radius: 10px;
+    padding: 11px 24px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  #developer-close-button:hover {
+    background: #a7dfb8;
+  }
+
+  .developer-progress-track {
+    height: 5px;
+    margin-top: 16px;
+    background: #344c3e;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  #developer-progress-bar {
+    height: 100%;
+    width: 100%;
+    background: #86c99c;
+    border-radius: 10px;
+    transition: width 0.1s linear;
+  }
+
+  #developer-launcher:focus-visible,
+  #developer-popup-close:focus-visible,
+  #developer-close-button:focus-visible {
+    outline: 3px solid #a7dfb8;
+    outline-offset: 4px;
   }
 
   @media (max-width: 480px) {
+
     #developer-popup {
       padding: 24px;
     }
 
     #developer-popup-title {
-      font-size: 20px;
+      font-size: 22px;
+    }
+
+    .developer-popup-message {
+      font-size: 15px;
+    }
+
+    .developer-profile img {
+      width: 65px;
+      height: 65px;
     }
 
     .developer-name {
-      font-size: 16px;
+      font-size: 17px;
     }
+
+    .developer-role {
+      font-size: 12px;
+    }
+
+    #developer-launcher {
+      bottom: 15px;
+      right: 15px;
+      padding: 11px 16px;
+      font-size: 12px;
+    }
+
   }
 
   @media (prefers-reduced-motion: reduce) {
-    #developer-popup {
-      animation: none;
+
+    #developer-progress-bar,
+    #developer-popup::backdrop,
+    #developer-launcher {
+      transition: none;
     }
+
   }
 
 </style>
 </head>
 `);
 
-// Official developer welcome popup
-html = html.replace(
-  '<div class="content">',
-  `<div class="content">
+// Developer notification HTML
+html = html.replace('</body>', `
 
-    <!-- GitHub Pages demo developer popup -->
+  <!-- GitHub Pages demo developer popup -->
 
-    <dialog
-      id="developer-popup"
-      aria-labelledby="developer-popup-title"
+  <button
+    id="developer-launcher"
+    type="button"
+    aria-haspopup="dialog"
+    aria-controls="developer-popup"
+    aria-expanded="false"
+    title="Read the developer's note"
+  >
+
+    <span class="developer-hammer" aria-hidden="true">
+      🔨
+    </span>
+
+    <span>Under Construction</span>
+
+  </button>
+
+  <dialog
+    id="developer-popup"
+    aria-labelledby="developer-popup-title"
+  >
+
+    <button
+      id="developer-popup-close"
+      type="button"
+      aria-label="Close developer notification"
     >
+      &times;
+    </button>
 
-      <button
-        id="developer-popup-close"
-        type="button"
-        aria-label="Close developer notification"
+    <h2 id="developer-popup-title">
+      A Note from the Developer
+    </h2>
+
+    <p class="developer-popup-message">
+      Currently, advanced AI features powered by Llama 3.2,
+      Ollama, and the REST API backend run locally on my
+      laptop and are not yet available in this online version.
+    </p>
+
+    <p class="developer-popup-message">
+      Development is actively in progress, and I am working
+      to bring you a fully integrated, seamless, and enhanced
+      CricAssist AI experience. Thank you for your patience
+      and support.
+    </p>
+
+    <div class="developer-profile">
+
+      <img
+        src="./${photo}"
+        alt="Malhar Suryawanshi"
       >
-        &times;
-      </button>
 
-      <h2 id="developer-popup-title">
-        A Note from the Developer
-      </h2>
-
-      <p class="developer-popup-message">
-        Currently, advanced AI features powered by Llama 3.2,
-        Ollama, and the REST API backend run locally on my
-        laptop and are not yet available in this online version.
-      </p>
-
-      <p class="developer-popup-message">
-        Development is actively in progress, and I am working
-        to bring you a fully integrated, seamless, and enhanced
-        CricAssist AI experience. Thank you for your patience
-        and support.
-      </p>
-
-      <div class="developer-profile">
+      <div>
 
         <div class="developer-signature">
           Yours faithfully,
@@ -260,47 +412,313 @@ html = html.replace(
 
       </div>
 
-    </dialog>
+    </div>
 
-    <script>
-      window.addEventListener("load", function () {
+    <div class="developer-popup-footer">
 
-        const popup = document.getElementById(
-          "developer-popup"
+      <span id="developer-countdown">
+        Closing in 10 seconds
+      </span>
+
+      <button
+        id="developer-close-button"
+        type="button"
+      >
+        Close
+      </button>
+
+    </div>
+
+    <div class="developer-progress-track" aria-hidden="true">
+      <div id="developer-progress-bar"></div>
+    </div>
+
+  </dialog>
+
+  <script>
+
+    window.addEventListener("load", function () {
+
+      const popup = document.getElementById(
+        "developer-popup"
+      );
+
+      const launcher = document.getElementById(
+        "developer-launcher"
+      );
+
+      const crossButton = document.getElementById(
+        "developer-popup-close"
+      );
+
+      const closeButton = document.getElementById(
+        "developer-close-button"
+      );
+
+      const countdown = document.getElementById(
+        "developer-countdown"
+      );
+
+      const progressBar = document.getElementById(
+        "developer-progress-bar"
+      );
+
+      const duration = 10000;
+
+      let countdownTimer;
+      let autoCloseTimer;
+      let animation;
+      let phase = "closed";
+
+      const reducedMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+
+      const canAnimate =
+        !reducedMotion &&
+        typeof popup.animate === "function";
+
+      // Calculate animation position
+      function launcherTransform() {
+
+        const buttonRect = launcher.getBoundingClientRect();
+        const popupRect = popup.getBoundingClientRect();
+
+        const x =
+          buttonRect.left + buttonRect.width / 2 -
+          (popupRect.left + popupRect.width / 2);
+
+        const y =
+          buttonRect.top + buttonRect.height / 2 -
+          (popupRect.top + popupRect.height / 2);
+
+        const scale = Math.min(
+          buttonRect.width / popupRect.width,
+          buttonRect.height / popupRect.height
         );
 
-        const closeButton = document.getElementById(
-          "developer-popup-close"
+        return "translate(" + x + "px, " + y +
+          "px) scale(" + scale + ")";
+
+      }
+
+      function clearTimers() {
+
+        clearInterval(countdownTimer);
+        clearTimeout(autoCloseTimer);
+
+      }
+
+      // Ten-second countdown
+      function startCountdown() {
+
+        clearTimers();
+
+        const endTime = Date.now() + duration;
+
+        function updateCountdown() {
+
+          const remaining = Math.max(
+            0,
+            endTime - Date.now()
+          );
+
+          const seconds = Math.ceil(remaining / 1000);
+
+          countdown.textContent =
+            "Closing in " + seconds +
+            (seconds === 1 ? " second" : " seconds");
+
+          progressBar.style.width =
+            (remaining / duration * 100) + "%";
+
+          if (remaining <= 0) {
+            closePopup();
+          }
+
+        }
+
+        countdownTimer = setInterval(
+          updateCountdown, 100
         );
 
-        if (!popup || !closeButton) {
+        autoCloseTimer = setTimeout(
+          closePopup, duration
+        );
+
+        updateCountdown();
+
+      }
+
+      // Open popup from hammer button
+      function openPopup() {
+
+        if (phase !== "closed") {
           return;
         }
 
+        phase = "opening";
+
+        countdown.textContent = "Closing in 10 seconds";
+        progressBar.style.width = "100%";
+
+        launcher.setAttribute(
+          "aria-expanded", "true"
+        );
+
         popup.showModal();
 
-        // Automatically close after 2 seconds
-        const timer = setTimeout(function () {
-          if (popup.open) {
-            popup.close();
-          }
-        }, 2000);
+        if (canAnimate) {
 
-        // Close when clicking the cross
-        closeButton.addEventListener("click", function () {
+          animation = popup.animate(
+            [
+              {
+                transform: launcherTransform(),
+                opacity: 0.2
+              },
+              {
+                transform: "none",
+                opacity: 1
+              }
+            ],
+            {
+              duration: 350,
+              easing: "ease-out"
+            }
+          );
+
+          animation.finished.then(function () {
+
+            if (phase === "opening") {
+              phase = "open";
+              startCountdown();
+            }
+
+          }).catch(function () {});
+
+        } else {
+
+          phase = "open";
+          startCountdown();
+
+        }
+
+      }
+
+      // Close popup back into hammer button
+      function closePopup() {
+
+        if (phase === "closing" || phase === "closed") {
+          return;
+        }
+
+        phase = "closing";
+
+        clearTimers();
+
+        popup.dataset.state = "closing";
+
+        const currentTransform =
+          getComputedStyle(popup).transform;
+
+        const currentOpacity =
+          getComputedStyle(popup).opacity;
+
+        if (animation) {
+          animation.cancel();
+        }
+
+        if (canAnimate) {
+
+          animation = popup.animate(
+            [
+              {
+                transform: currentTransform,
+                opacity: currentOpacity
+              },
+              {
+                transform: launcherTransform(),
+                opacity: 0
+              }
+            ],
+            {
+              duration: 300,
+              easing: "ease-in",
+              fill: "forwards"
+            }
+          );
+
+          animation.finished.then(function () {
+
+            if (popup.open) {
+              popup.close();
+            }
+
+          }).catch(function () {
+
+            if (phase === "closing" && popup.open) {
+              popup.close();
+            }
+
+          });
+
+        } else {
+
           popup.close();
-        });
 
-        // Clear timer when dismissed
-        popup.addEventListener("close", function () {
-          clearTimeout(timer);
-        });
+        }
 
-      }, { once: true });
-    </script>
+      }
 
-  `
-);
+      launcher.addEventListener(
+        "click", openPopup
+      );
+
+      crossButton.addEventListener(
+        "click", closePopup
+      );
+
+      closeButton.addEventListener(
+        "click", closePopup
+      );
+
+      popup.addEventListener("cancel", function (event) {
+
+        event.preventDefault();
+        closePopup();
+
+      });
+
+      popup.addEventListener("close", function () {
+
+        clearTimers();
+
+        if (animation) {
+          animation.cancel();
+          animation = null;
+        }
+
+        phase = "closed";
+
+        popup.removeAttribute("data-state");
+
+        launcher.setAttribute(
+          "aria-expanded", "false"
+        );
+
+        launcher.focus({ preventScroll: true });
+
+      });
+
+      // Automatically open when website loads
+      openPopup();
+
+    }, { once: true });
+
+  </script>
+
+</body>
+`);
 
 // Write generated HTML
 write("index.html", html);
