@@ -6,37 +6,58 @@ import path from "node:path";
 const out = "dist/pages";
 const read = file => fs.readFileSync(file, "utf8");
 const write = (file, body) => fs.writeFileSync(path.join(out, file), body);
+
 fs.mkdirSync(out, { recursive: true });
-const modules = ["src/rules.js", "src/retrieval.js", "src/quiz.js", "src/api.js"]
+
+const modules = [
+  "src/rules.js",
+  "src/retrieval.js",
+  "src/quiz.js",
+  "src/api.js"
+]
   .map(file => read(file).replace(/^import .*?;\s*$/gm, "").replace(/^export /gm, ""))
   .join("\n");
 
-write("browser-api.js", `// Browser-only adapter. No remote API calls or LLM generation.
+write("browser-api.js", `
+// Browser-only adapter. No remote API calls or LLM generation.
 globalThis.pagesFetch = (() => {
 ${modules}
   return async (route, options) => {
     const request = new Request(new URL(route, "https://local.invalid"), options);
     const result = await api(request, {});
     const data = await result.json();
+
     return new Response(JSON.stringify({
       ...data,
       execution: "in-browser",
       ...(route === "/api/ask" && result.ok ? {
         note: "Retrieved in your browser from rule notes. No LLM is running in the GitHub Pages demo."
       } : {})
-    }), { status: result.status, headers: { "Content-Type": "application/json" } });
+    }), {
+      status: result.status,
+      headers: { "Content-Type": "application/json" }
+    });
   };
 })();
 `);
 
 const replace = (str, replacements) => {
-  for (const [from, to] of replacements) str = str.split(from).join(to);
+  for (const [from, to] of replacements) {
+    str = str.split(from).join(to);
+  }
   return str;
 };
+
 const repo = process.env.GITHUB_REPOSITORY || "malharinfotech09-lang/CrickAssist-AI";
-if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw Error("Invalid GITHUB_REPOSITORY");
+
+if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+  throw Error("Invalid GITHUB_REPOSITORY");
+}
+
 const url = "https://github.com/" + repo;
+
 let html = read("public/index.html");
+
 html = replace(html, [
   ['href="/styles.css"', 'href="./styles.css"'],
   ['<script src="/app.js" defer>', '<script src="./browser-api.js" defer></script><script src="./app.js" defer>'],
@@ -65,10 +86,83 @@ html = replace(html, [
   ['Download the source repository', 'Clone or download the source repository'],
   ['The included GitHub Actions workflow runs automated tests and builds the Docker image.', 'The included GitHub Actions workflows run automated tests, build the Docker image and deploy this static demo.']
 ]);
-html = html.replace('<div class="content">', '<div class="content"><div class="panel" style="padding:12px 16px;margin-bottom:16px"><strong>GitHub Pages demo</strong> · Interactive practice and rule retrieval run in your browser. For Llama 3.2 and the real REST backend, <a class="source-link" href="'+url+'" target="_blank" rel="noopener">run the local project</a>.</div>');
+
+// Official developer notification
+html = html.replace(
+  '<div class="content">',
+  `<div class="content">
+
+    <div class="panel" style="
+      padding:18px 20px;
+      margin-bottom:16px;
+      line-height:1.7;
+      border-left:4px solid #86c99c;
+    ">
+
+      <strong style="font-size:18px;">
+        ℹ️ A Note from the Developer
+      </strong>
+
+      <p>
+        The GitHub Pages demo currently supports interactive
+        practice and cricket rule retrieval.
+      </p>
+
+      <p>
+        Advanced AI features powered by Llama 3.2, Ollama,
+        and the Node.js REST API backend currently run locally
+        on my laptop and are not yet available in this
+        online version.
+      </p>
+
+      <p>
+        Development is actively in progress, and I am working
+        to provide you with a fully integrated, seamless,
+        and enhanced CricAssist AI experience.
+      </p>
+
+      <p>
+        Thank you for your patience, understanding,
+        and continued support.
+      </p>
+
+      <p>
+        <strong>Yours faithfully,</strong><br>
+
+        <strong style="color:#86c99c;font-size:16px;">
+          Malhar Suryawanshi
+        </strong><br>
+
+        <small>
+          Developer &amp; Creator of CricAssist AI
+        </small>
+      </p>
+
+      <a class="source-link"
+         href="${url}"
+         target="_blank"
+         rel="noopener">
+        View source code and run the local project
+      </a>
+
+    </div>`
+);
+
 write("index.html", html);
-write("styles.css", read("public/styles.css").replaceAll("url('/stadium.webp')", "url('./stadium.webp')"));
-fs.copyFileSync("public/stadium.webp", path.join(out, "stadium.webp"));
+
+write(
+  "styles.css",
+  read("public/styles.css").replaceAll(
+    "url('/stadium.webp')",
+    "url('./stadium.webp')"
+  )
+);
+
+fs.copyFileSync(
+  "public/stadium.webp",
+  path.join(out, "stadium.webp")
+);
+
 write("app.js", replace(read("public/app.js"), [
   ["fetch(", "pagesFetch("],
   ["AI rule assistant", "Rule assistant"],
@@ -83,6 +177,7 @@ write("app.js", replace(read("public/app.js"), [
   ["Publish Docker image", "Package Docker image"],
   ["Version ready for deploy", "Publish Pages demo"]
 ]));
+
 write("quiz.js", replace(read("public/quiz.js"), [
   ["fetch(", "pagesFetch("],
   ["Could not reach the quiz server", "Could not run the local quiz engine"],
@@ -90,5 +185,7 @@ write("quiz.js", replace(read("public/quiz.js"), [
   ["Ask AI for a deeper explanation", "Review supporting rules"],
   ["Ask AI for more explanation", "Review supporting rules"]
 ]));
+
 write(".nojekyll", "");
+
 console.log("Built GitHub Pages demo in " + out);
