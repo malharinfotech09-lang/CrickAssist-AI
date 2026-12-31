@@ -186,7 +186,7 @@
           <select id="profile-select"></select>
 
           <button id="continue-profile" type="button">
-            Continue
+            Log In
           </button>
 
         </div>
@@ -566,4 +566,5 @@
   }, { once:true });
 
 })();
+
 
