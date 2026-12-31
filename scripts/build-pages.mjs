@@ -821,3 +821,4 @@ write("quiz.js", replace(read("public/quiz.js"), [
 write(".nojekyll", "");
 
 console.log("Built GitHub Pages demo in " + out);
+write("index.html", html);
