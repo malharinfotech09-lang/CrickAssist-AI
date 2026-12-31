@@ -721,7 +721,62 @@ html = html.replace('</body>', `
 `);
 
 // Write generated HTML
-write("index.html", html);
+// Remove project demonstration navigation
+html = html.replace('</body>', `
+
+<script>
+
+  document.addEventListener("DOMContentLoaded", function () {
+
+    const normalize = text =>
+      text.replace(/\\s+/g, " ").trim().toLowerCase();
+
+    function hideElement(element) {
+
+      element.hidden = true;
+
+      element.style.setProperty(
+        "display", "none", "important"
+      );
+
+    }
+
+    // Hide How it works and Project & CI/CD options
+    document.querySelectorAll(
+      'button, a, [role="button"], [role="tab"], [onclick]'
+    ).forEach(function (element) {
+
+      const text = normalize(element.textContent);
+
+      if (
+        text.endsWith("how it works") ||
+        text.endsWith("project & ci/cd")
+      ) {
+        hideElement(element);
+      }
+
+    });
+
+    // Hide the Project Demo heading
+    document.querySelectorAll(
+      "h1, h2, h3, h4, h5, h6, div, span, p, label"
+    ).forEach(function (element) {
+
+      if (normalize(element.textContent) === "project demo") {
+        hideElement(element);
+      }
+
+    });
+
+  }, { once: true });
+
+</script>
+
+</body>
+`);
+
+// Write generated HTML
+
 
 // Write stylesheet
 write(
