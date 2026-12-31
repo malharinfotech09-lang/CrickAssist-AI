@@ -822,3 +822,142 @@ write(".nojekyll", "");
 
 console.log("Built GitHub Pages demo in " + out);
 write("index.html", html);
+
+// Clean sidebar decoration
+html = html.replace('</body>', `
+
+<script>
+
+  window.addEventListener("load", function () {
+
+    const health = document.getElementById("healthstatus");
+
+    const sidebar =
+      health?.closest(".sidebar, #sidebar, aside") ||
+      document.querySelector(".sidebar, #sidebar, aside");
+
+    if (!sidebar) return;
+
+    const normalize = value =>
+      value.replace(/\\s+/g, " ").trim().toLowerCase();
+
+    function expandCard(element) {
+
+      if (!element) return null;
+
+      while (
+        element.parentElement &&
+        element.parentElement !== sidebar &&
+        normalize(element.parentElement.textContent) ===
+        normalize(element.textContent)
+      ) {
+        element = element.parentElement;
+      }
+
+      return element;
+
+    }
+
+    const elements = Array.from(
+      sidebar.querySelectorAll("*")
+    ).reverse();
+
+    // Locate engine status card
+    let statusCard = elements.find(function (element) {
+
+      const text = normalize(element.textContent);
+
+      return health &&
+        element.contains(health) &&
+        (
+          text.includes("local rules") ||
+          text.includes("loading rule index") ||
+          text.includes("rules only") ||
+          text.includes("no llm")
+        );
+
+    });
+
+    statusCard = expandCard(
+      statusCard || health?.parentElement
+    );
+
+    // Locate beginner project card
+    let projectCard = elements.find(function (element) {
+
+      const text = normalize(element.textContent);
+
+      return text.includes("beginner ai project") &&
+             text.includes("source code & setup");
+
+    });
+
+    if (projectCard) {
+
+      const clickable = projectCard.closest(
+        "a, button, [role='button']"
+      );
+
+      if (clickable && sidebar.contains(clickable)) {
+        projectCard = clickable;
+      }
+
+      projectCard = expandCard(projectCard);
+
+    }
+
+    // Hide technical cards while preserving functionality
+    [statusCard, projectCard].forEach(function (element) {
+
+      if (element && element !== sidebar) {
+
+        element.hidden = true;
+
+        element.style.setProperty(
+          "display", "none", "important"
+        );
+
+      }
+
+    });
+
+    // Prevent duplicate decorations
+    if (document.getElementById("cricket-decoration")) {
+      return;
+    }
+
+    const decoration = document.createElement("div");
+
+    decoration.id = "cricket-decoration";
+
+    decoration.setAttribute("aria-hidden", "true");
+
+    decoration.style.cssText =
+      "display:flex;" +
+      "align-items:center;" +
+      "justify-content:center;" +
+      "gap:12px;" +
+      "padding:20px 14px;" +
+      "opacity:0.8;" +
+      "pointer-events:none;";
+
+    decoration.innerHTML =
+      '<span style="flex:1;height:1px;background:#527660;"></span>' +
+      '<span style="font-size:23px;">&#127951;</span>' +
+      '<span style="flex:1;height:1px;background:#527660;"></span>';
+
+    const reference = projectCard || statusCard;
+
+    if (reference && reference !== sidebar) {
+      reference.after(decoration);
+    }
+
+  }, { once: true });
+
+</script>
+
+</body>
+`);
+
+write("index.html", html);
+
