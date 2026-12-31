@@ -961,3 +961,35 @@ html = html.replace('</body>', `
 
 write("index.html", html);
 
+
+// Local learner profiles integration
+write("profile.js", read("public/profile.js"));
+
+// Separate quiz progress for each user
+const profileQuizSource = read(
+  path.join(out, "quiz.js")
+);
+
+const profileQuizUpdated = profileQuizSource.replace(
+  /(["'])cricassist-training-v1\1/g,
+  '("cricassist-training-v1" + (localStorage.getItem("cricassist-active-profile-v1") ? ":" + localStorage.getItem("cricassist-active-profile-v1") : ""))'
+);
+
+if (profileQuizUpdated === profileQuizSource) {
+  throw new Error("Quiz progress storage key was not found.");
+}
+
+write("quiz.js", profileQuizUpdated);
+
+html = html.replace(
+  /\/\/ Automatically (?:open when website loads|display popup on page load)\s+openPopup\(\);/,
+  'if (localStorage.getItem("cricassist-active-profile-v1")) openPopup();'
+);
+
+html = html.replace(
+  '</body>',
+  '<script src="./profile.js" defer></script></body>'
+);
+
+write("index.html", html);
+
